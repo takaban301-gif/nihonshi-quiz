@@ -35,6 +35,7 @@ function QuestionCard({ question, onAnswer, onNext, isLast }) {
     <div className="question-card">
       {/* メタ情報バッジ */}
       <div className="question-meta">
+        {question.no && <span className="badge">No.{question.no}</span>}
         <span className="badge">{question.era}</span>
         <span className="badge">{question.category}</span>
         <span className="badge badge-difficulty">{difficultyLabel}</span>

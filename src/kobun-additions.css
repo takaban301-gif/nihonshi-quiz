@@ -376,3 +376,69 @@
   padding: 12px 14px;
   box-shadow: 0 1px 4px rgba(0,0,0,0.07);
 }
+
+
+/* --- 漢文：間違い直しメニュー／通し番号／ヒント開閉 --- */
+.redo-menu-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  border: 2px solid #ffcc80;
+  background: #fff8e1;
+  color: #e65100;
+  font-size: 15px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+.redo-menu-btn:hover { background: #ffecb3; }
+.redo-menu-btn__count {
+  font-size: 12px;
+  padding: 2px 10px;
+  border-radius: 20px;
+  background: #e65100;
+  color: #fff;
+}
+.category-card:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.category-card:disabled:hover {
+  border-color: #e8e8e8;
+  box-shadow: none;
+}
+.question-no {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 2px 10px;
+  margin-bottom: 8px;
+  border-radius: 20px;
+  background: #eceff1;
+  color: #455a64;
+}
+.hint-toggle-btn {
+  display: block;
+  margin: 0 auto 16px;
+  padding: 6px 14px;
+  font-size: 13px;
+  font-family: inherit;
+  font-weight: 600;
+  border-radius: 20px;
+  border: 1px dashed #ffb74d;
+  background: #fff8e1;
+  color: #e65100;
+  cursor: pointer;
+}
+.reading-text {
+  font-size: 13px;
+  color: #555;
+  margin: 8px 0 14px;
+  text-align: center;
+  line-height: 1.7;
+}

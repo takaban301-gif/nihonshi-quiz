@@ -37,6 +37,7 @@ import GendaibunStats from './components/gendaibun/GendaibunStats'
 // --- 新規: 漢文コンポーネント ---
 import KanbunCategorySelect from './components/kanbun/KanbunCategorySelect'
 import KanbunStats from './components/kanbun/KanbunStats'
+import KanbunRedoSelect from './components/kanbun/KanbunRedoSelect'
 
 // --- 英語・多義語（独立モジュール） ---
 import EigoApp from './eigo/EigoApp'
@@ -44,7 +45,7 @@ import EigoApp from './eigo/EigoApp'
 // --- 既存: 日本史ユーティリティ ---
 import { ERAS } from './utils/eras'
 import { loadProgress, saveProgress, updateQuestionRecord } from './utils/progress'
-import { pickSessionQuestions, pickKobunSessionQuestions, pickKobunDokkaiPassages, normalizeKobunQuestion } from './utils/quiz'
+import { pickSessionQuestions, pickKobunSessionQuestions, pickKobunDokkaiPassages, normalizeKobunQuestion, pickFreshQuestions, pickWrongQuestions, pickFreshDokkaiPassages, pickWrongDokkaiPassages } from './utils/quiz'
 
 // --- 新規: 古文ユーティリティ ---
 import { loadKobunProgress, saveKobunProgress, updateKobunRecord } from './utils/kobunProgress'
@@ -53,7 +54,8 @@ import { loadKobunProgress, saveKobunProgress, updateKobunRecord } from './utils
 import { loadGendaibunProgress, saveGendaibunProgress, updateGendaibunRecord } from './utils/gendaibunProgress'
 
 // --- 新規: 漢文ユーティリティ ---
-import { loadKanbunProgress, saveKanbunProgress, updateKanbunRecord } from './utils/kanbunProgress'
+import { KANBUN_CATEGORIES } from './utils/subjects'
+import { loadKanbunProgress, saveKanbunProgress, updateKanbunRecord, isKanbunWrong, kanbunQuestionNo } from './utils/kanbunProgress'
 
 // --- 既存: 日本史データ ---
 import q_jomon      from './data/questions_jomon.json'
@@ -184,6 +186,7 @@ function App() {
   const [kanbunCategory, setKanbunCategory] = useState(null)
   const [kanbunCategoryLabel, setKanbunCategoryLabel] = useState(null)
   const [kanbunFormat, setKanbunFormat] = useState('4択')
+  const [kanbunMode, setKanbunMode] = useState('normal') // 'normal' | 'redo'（間違い直し）
   const [kanbunQuestions, setKanbunQuestions] = useState([])
   const [kanbunResults, setKanbunResults] = useState([])
   const [kanbunProgress, setKanbunProgress] = useState(() => loadKanbunProgress())
@@ -327,18 +330,28 @@ function App() {
   // ==========================================
   //  漢文ハンドラー
   // ==========================================
-  function handleSelectKanbunCategory(categoryKey, format, categoryLabel) {
+  // mode: 'normal'（通常。間違えた問題は出さない）| 'redo'（間違えた問題だけをやり直す）
+  function handleSelectKanbunCategory(categoryKey, format, categoryLabel, mode = 'normal') {
     const raw = KANBUN_QUESTIONS[categoryKey] ?? []
     const catProgress = kanbunProgress[categoryKey] ?? {}
+    const label = categoryLabel ?? KANBUN_CATEGORIES.find(c => c.key === categoryKey)?.label ?? categoryKey
+    const redo = mode === 'redo'
+    const recentKey = `kanbun_${redo ? 'redo_' : ''}${categoryKey}`
     setKanbunCategory(categoryKey)
-    setKanbunCategoryLabel(categoryLabel ?? categoryKey)
+    setKanbunCategoryLabel(label)
     setKanbunFormat(format)
+    setKanbunMode(mode)
     if (format === '4択' || format === '空所補充') {
-      const normalized = raw.map(q => normalizeKobunQuestion(q, categoryLabel ?? categoryKey, '漢文'))
-      const session = pickKobunSessionQuestions(normalized, catProgress, 10, `kanbun_${categoryKey}`)
+      // 通し番号（No.）は問題IDから作る
+      const normalized = raw.map(q => ({ ...normalizeKobunQuestion(q, label, '漢文'), no: kanbunQuestionNo(q.id) }))
+      const session = redo
+        ? pickWrongQuestions(normalized, catProgress, isKanbunWrong, 10, recentKey)
+        : pickFreshQuestions(normalized, catProgress, isKanbunWrong, 10, recentKey)
       setKanbunQuestions(session)
     } else if (format === '読解') {
-      const session = pickKobunDokkaiPassages(raw, catProgress, 5, `kanbun_${categoryKey}`)
+      const session = redo
+        ? pickWrongDokkaiPassages(raw, catProgress, isKanbunWrong, 5, recentKey)
+        : pickFreshDokkaiPassages(raw, catProgress, isKanbunWrong, 5, recentKey)
       setKanbunQuestions(session)
     }
     setKanbunResults([])
@@ -358,7 +371,7 @@ function App() {
 
   function handleKanbunBack() {
     setKanbunResults([])
-    goTo('kanbun-select')
+    goTo(kanbunMode === 'redo' ? 'kanbun-redo' : 'kanbun-select')
   }
 
   // ==========================================
@@ -542,6 +555,16 @@ function App() {
           onSelectCategory={handleSelectKanbunCategory}
           onBack={handleBackToSubject}
           onShowStats={() => goTo('kanbun-stats')}
+          onShowRedo={() => goTo('kanbun-redo')}
+        />
+      )}
+
+      {screen === 'kanbun-redo' && (
+        <KanbunRedoSelect
+          allQuestions={KANBUN_QUESTIONS}
+          progress={kanbunProgress}
+          onSelectCategory={(key, format, label) => handleSelectKanbunCategory(key, format, label, 'redo')}
+          onBack={() => goTo('kanbun-select')}
         />
       )}
 
@@ -567,6 +590,8 @@ function App() {
         <KobunQuizKusho
           eraKey={kanbunCategory}
           sessionQuestions={kanbunQuestions}
+          blindMode
+          showNo
           onAnswer={handleKanbunAnswer}
           onFinish={handleKanbunFinish}
           onBack={handleKanbunBack}
@@ -577,6 +602,7 @@ function App() {
         <KobunQuizDokkai
           eraKey={kanbunCategory}
           sessionQuestions={kanbunQuestions}
+          showNo
           onAnswer={handleKanbunAnswer}
           onFinish={handleKanbunFinish}
           onBack={handleKanbunBack}
@@ -587,8 +613,10 @@ function App() {
         <SessionResult
           eraKey={kanbunCategory}
           results={kanbunResults}
-          onRetry={() => handleSelectKanbunCategory(kanbunCategory, kanbunFormat)}
+          onRetry={() => handleSelectKanbunCategory(kanbunCategory, kanbunFormat, kanbunCategoryLabel, kanbunMode)}
           onBack={handleKanbunBack}
+          retryLabel={kanbunMode === 'redo' ? 'もう一度、間違い直しに挑戦' : undefined}
+          backLabel={kanbunMode === 'redo' ? '間違い直しメニューに戻る' : undefined}
         />
       )}
     </div>

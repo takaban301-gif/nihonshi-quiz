@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef } from 'react'
 import { shuffle } from '../../utils/quiz'
+import { kanbunQuestionNo } from '../../utils/kanbunProgress'
 
 // パッセージ内の各設問の選択肢をシャッフルして正解インデックスを記録
 function buildSubForDisplay(sub) {
@@ -12,7 +13,7 @@ function buildSubForDisplay(sub) {
   }
 }
 
-function KobunQuizDokkai({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }) {
+function KobunQuizDokkai({ eraKey, sessionQuestions, onAnswer, onFinish, onBack, showNo = false }) {
   const [qIdx, setQIdx] = useState(0)
   const [subIdx, setSubIdx] = useState(0)
   const [answered, setAnswered] = useState(null)
@@ -37,7 +38,8 @@ function KobunQuizDokkai({ eraKey, sessionQuestions, onAnswer, onFinish, onBack 
     const isCorrect = choiceIdx === sub.correctDisplayIndex
     setAnswered(choiceIdx)
     onAnswer(sub.subId, isCorrect)
-    const newResults = [...resultsRef.current, { isCorrect, question: sub }]
+    const no = showNo ? kanbunQuestionNo(sub.subId) : undefined
+    const newResults = [...resultsRef.current, { isCorrect, question: { ...sub, no } }]
     resultsRef.current = newResults
     setResults(newResults)
   }
@@ -84,6 +86,7 @@ function KobunQuizDokkai({ eraKey, sessionQuestions, onAnswer, onFinish, onBack 
         <span className="passage-source">{passage.passageSource}</span>
       </div>
 
+      {showNo && <span className="question-no">No.{kanbunQuestionNo(sub.subId)}</span>}
       <p className="question-text">{sub.question}</p>
       <div className="choices">
         {sub.displayChoices.map((c, i) => {

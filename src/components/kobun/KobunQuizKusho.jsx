@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef } from 'react'
 import { shuffle } from '../../utils/quiz'
+import { kanbunQuestionNo } from '../../utils/kanbunProgress'
 
 // 選択肢をシャッフルして正解インデックスを記録
 function buildKushoForDisplay(q) {
@@ -12,10 +13,13 @@ function buildKushoForDisplay(q) {
   }
 }
 
-function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }) {
+// blindMode: ヒントと書き下し（括弧書き）を最初は隠す（答えが丸わかりになるのを防ぐ）
+// showNo   : 問題の通し番号（No.）を表示する
+function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack, blindMode = false, showNo = false }) {
   const [idx, setIdx] = useState(0)
   const [answered, setAnswered] = useState(null)
   const [results, setResults] = useState([])
+  const [showHint, setShowHint] = useState(false)
   // state更新の非同期問題を避けるためrefで最新resultsを保持
   const resultsRef = useRef([])
 
@@ -32,7 +36,8 @@ function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }
     const isCorrect = choiceIdx === q.correctDisplayIndex
     setAnswered(choiceIdx)
     onAnswer(q.id, isCorrect)
-    const newResults = [...resultsRef.current, { isCorrect, question: q }]
+    const no = showNo ? kanbunQuestionNo(q.id) : undefined
+    const newResults = [...resultsRef.current, { isCorrect, question: { ...q, no: q.no ?? no } }]
     resultsRef.current = newResults
     setResults(newResults)
   }
@@ -41,6 +46,7 @@ function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }
     if (idx < shuffledQuestions.length - 1) {
       setIdx((i) => i + 1)
       setAnswered(null)
+      setShowHint(false)
     } else {
       onFinish(resultsRef.current)
     }
@@ -48,8 +54,20 @@ function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }
 
   const progress = ((idx + (answered !== null ? 1 : 0)) / shuffledQuestions.length) * 100
 
+  // blindMode: 「本文」と末尾の括弧書き（書き下し等）に分け、括弧書きは後出しにする
+  let mainSentence = q.sentence
+  let reading = ''
+  if (blindMode) {
+    const m = q.sentence.match(/^(「.*」)（(.*)）$/s)
+    if (m) {
+      mainSentence = m[1]
+      reading = m[2]
+    }
+  }
+  const noLabel = showNo ? kanbunQuestionNo(q.id) : ''
+
   // 空欄を分割して表示
-  const parts = q.sentence.split('（　　）')
+  const parts = mainSentence.split('（　　）')
 
   return (
     <div className="quiz-session">
@@ -61,6 +79,7 @@ function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }
         <div className="progress-fill" style={{ width: `${progress}%` }} />
       </div>
 
+      {noLabel && <span className="question-no">No.{noLabel}</span>}
       <div className="sentence-box">
         {parts.map((part, i) => (
           <span key={i}>
@@ -73,7 +92,22 @@ function KobunQuizKusho({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }
           </span>
         ))}
       </div>
-      {q.hint && <p className="hint-text">💡 {q.hint}</p>}
+      {!blindMode && q.hint && <p className="hint-text">💡 {q.hint}</p>}
+      {blindMode && answered === null && (q.hint || reading) && (
+        showHint ? (
+          <>
+            {q.hint && <p className="hint-text">💡 {q.hint}</p>}
+            {reading && <p className="reading-text">【書き下し】{reading}</p>}
+          </>
+        ) : (
+          <button className="hint-toggle-btn" onClick={() => setShowHint(true)}>
+            💡 ヒントを見る
+          </button>
+        )
+      )}
+      {blindMode && answered !== null && reading && (
+        <p className="reading-text">【書き下し】{reading}</p>
+      )}
 
       <div className="choices">
         {q.displayChoices.map((c, i) => {

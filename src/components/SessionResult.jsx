@@ -39,7 +39,7 @@ function SessionResult({ eraKey, results, onRetry, onBack, retryLabel, backLabel
               {r.isCorrect ? '✓ 正解' : '✗ 不正解'}
             </div>
             <div className="result-item__question">
-              Q{i + 1}. {r.question.question}
+              Q{i + 1}.{r.question.no ? ` [No.${r.question.no}]` : ''} {r.question.question ?? r.question.sentence}
             </div>
           </div>
         ))}

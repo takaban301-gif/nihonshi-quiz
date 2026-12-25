@@ -133,6 +133,45 @@ export function pickKobunDokkaiPassages(passages, categoryProgress, count = 5, r
   return buildSession({ review, unseen, mastered }, count, recentKey, idOf)
 }
 
+// ============================================================
+//  漢文用：間違えた問題は通常セッションに出さず、「間違い直し」メニューで扱う
+// ============================================================
+// 通常セッション（4択・空所補充）: 間違い直しリストの問題は出さない。未出題 → 正解済み の順で選ぶ
+export function pickFreshQuestions(questions, categoryProgress, isWrong, count = 10, recentKey = null) {
+  const prog = categoryProgress ?? {}
+  const pool = questions.filter(q => !isWrong(prog[q.id]))
+  const unseen   = pool.filter(q => !prog[q.id])
+  const mastered = pool.filter(q => prog[q.id])
+  return buildSession({ review: [], unseen, mastered }, count, recentKey, q => q.id)
+}
+
+// 間違い直しセッション（4択・空所補充）: 間違いリストの問題だけを出す
+export function pickWrongQuestions(questions, categoryProgress, isWrong, count = 10, recentKey = null) {
+  const prog = categoryProgress ?? {}
+  const wrong = questions.filter(q => isWrong(prog[q.id]))
+  return buildSession({ review: wrong, unseen: [], mastered: [] }, count, recentKey, q => q.id)
+}
+
+// 通常セッション（読解）: 間違いのある設問を含むパッセージは出さない
+export function pickFreshDokkaiPassages(passages, categoryProgress, isWrong, count = 5, recentKey = null) {
+  const prog = categoryProgress ?? {}
+  const pool = passages.filter(p => !p.questions.some(sub => isWrong(prog[sub.subId])))
+  const unseen   = pool.filter(p => !p.questions.some(sub => prog[sub.subId]))
+  const mastered = pool.filter(p => p.questions.some(sub => prog[sub.subId]))
+  const idOf = p => p.id ?? p.questions?.[0]?.subId
+  return buildSession({ review: [], unseen, mastered }, count, recentKey, idOf)
+}
+
+// 間違い直しセッション（読解）: 間違えた設問だけを残したパッセージを返す
+export function pickWrongDokkaiPassages(passages, categoryProgress, isWrong, count = 5, recentKey = null) {
+  const prog = categoryProgress ?? {}
+  const withWrong = passages
+    .map(p => ({ ...p, questions: p.questions.filter(sub => isWrong(prog[sub.subId])) }))
+    .filter(p => p.questions.length > 0)
+  const idOf = p => p.id ?? p.questions?.[0]?.subId
+  return buildSession({ review: withWrong, unseen: [], mastered: [] }, count, recentKey, idOf)
+}
+
 // 古文・現代文・漢文の問題を日本史と同じ形式に正規化（answer → answerIndex, era/category/difficulty を補完）
 export function normalizeKobunQuestion(q, categoryLabel, eraLabel = '古文') {
   return {

@@ -1,46 +1,78 @@
+import { useEffect, useState } from 'react'
 import { SUBJECTS } from '../utils/subjects'
+import './SubjectSelect.css'
 
 const THEMES = [
-  { key: 'normal', label: '通常',  icon: '📖' },
-  { key: 'pop',    label: 'ポップ', icon: '🎀' },
-  { key: 'game',   label: 'ゲーム', icon: '🎮' },
+  { key: 'normal', label: '通常' },
+  { key: 'pop',    label: 'ポップ' },
+  { key: 'game',   label: 'ゲーム' },
 ]
+
+// アイコンに載せる一文字（色は SubjectSelect.css の .mac-icon--* で指定）
+const GLYPHS = {
+  history:   '史',
+  kobun:     '古',
+  gendaibun: '現',
+  kanbun:    '漢',
+  eigo:      'Aa',
+}
+
+const clockFormat = new Intl.DateTimeFormat('ja-JP', {
+  timeZone: 'Asia/Tokyo',
+  month: 'numeric', day: 'numeric', weekday: 'short',
+  hour: '2-digit', minute: '2-digit', hour12: false,
+})
+
+function MenuClock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 10000)
+    return () => clearInterval(id)
+  }, [])
+  return <time dateTime={now.toISOString()}>{clockFormat.format(now)}</time>
+}
 
 function SubjectSelect({ onSelectSubject, theme, onChangeTheme }) {
   return (
-    <div className="subject-select">
-      <h1 className="app-title">受験対策</h1>
-      <p className="app-subtitle">教科を選んでください</p>
-
-      <div className="subject-grid">
-        {Object.entries(SUBJECTS).map(([key, subj]) => (
-          <button
-            key={key}
-            className="subject-card"
-            onClick={() => onSelectSubject(key)}
-          >
-            <span className="subject-icon">{subj.icon}</span>
-            <span className="subject-label">{subj.label}</span>
-          </button>
-        ))}
+    <div className="mac-desktop">
+      <div className="mac-menubar">
+        <span className="mac-menubar__app">受験対策</span>
+        <MenuClock />
       </div>
 
-      {/* テーマ切替 */}
-      <div className="theme-selector">
-        <p className="theme-selector__label">デザイン</p>
-        <div className="theme-selector__btns">
-          {THEMES.map(t => (
-            <button
-              key={t.key}
-              className={`theme-btn ${theme === t.key ? 'active' : ''}`}
-              onClick={() => onChangeTheme(t.key)}
-            >
-              <span className="theme-btn__icon">{t.icon}</span>
-              <span className="theme-btn__label">{t.label}</span>
+      <main className="mac-window">
+        <header className="mac-titlebar">
+          <span className="mac-lights" aria-hidden="true"><i /><i /><i /></span>
+          <h1 className="mac-titlebar__title">教科を選ぶ</h1>
+        </header>
+
+        <div className="mac-grid">
+          {Object.entries(SUBJECTS).map(([key, subj]) => (
+            <button key={key} className="mac-app" onClick={() => onSelectSubject(key)}>
+              <span className={`mac-icon mac-icon--${key}`} aria-hidden="true">
+                {GLYPHS[key] ?? subj.icon}
+              </span>
+              <span className="mac-app__label">{subj.label}</span>
             </button>
           ))}
         </div>
-      </div>
+
+        <footer className="mac-toolbar">
+          <span id="mac-theme-label">デザイン</span>
+          <div className="mac-segment" role="group" aria-labelledby="mac-theme-label">
+            {THEMES.map(t => (
+              <button
+                key={t.key}
+                className="mac-segment__btn"
+                aria-pressed={theme === t.key}
+                onClick={() => onChangeTheme(t.key)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </footer>
+      </main>
     </div>
   )
 }

@@ -1,70 +1,116 @@
 import { useState } from 'react'
-import './QuizSession.css'
-import QuestionCard from './QuestionCard'
-import { buildQuestionForDisplay } from '../utils/quiz'
-import { getEraLabel } from '../utils/eras'
+import MacWindow from './MacWindow'
+import FlagButton from './FlagButton'
+import Choices from './Choices'
+import { questionNo } from '../utils/quiz'
 
-function QuizSession({ eraKey, sessionQuestions, onAnswer, onFinish, onBack }) {
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [results, setResults] = useState([])
+// 空所補充：「本文」（書き下し）の形なら、答えが見えないように括弧書きを分けておく
+function splitSentence(sentence) {
+  const m = sentence.match(/^(「.*」)（(.*)）$/s)
+  return m ? { main: m[1], reading: m[2] } : { main: sentence, reading: '' }
+}
 
-  // セッション開始時に全問のシャッフル済み選択肢を1回だけ生成（再レンダリングで変わらない）
-  const [displayQuestions] = useState(() =>
-    sessionQuestions.map(q => buildQuestionForDisplay(q))
-  )
-
-  const total = sessionQuestions.length
-  const current = sessionQuestions[currentIndex]
-  const displayQuestion = displayQuestions[currentIndex]
-
-  function handleAnswer(isCorrect) {
-    const newResults = [...results, { question: current, isCorrect }]
-    setResults(newResults)
-    onAnswer(current.id, isCorrect)
-    return newResults // QuestionCard の onNext に渡すため返す
-  }
-
-  function handleNext(newResults) {
-    if (currentIndex + 1 >= total) {
-      onFinish(newResults)
-    } else {
-      setCurrentIndex(i => i + 1)
-      window.scrollTo(0, 0)
-    }
-  }
-
-  const progressPct = Math.round((currentIndex / total) * 100)
-
+function BlankSentence({ text, answer }) {
+  const parts = text.split('（　　）')
   return (
-    <div className="quiz-session">
-      {/* ヘッダー */}
-      <div className="quiz-session__header">
-        <button className="quiz-session__back" onClick={onBack} aria-label="戻る">
-          ←
-        </button>
-        <div className="quiz-session__info">
-          <div className="quiz-session__era">{getEraLabel(eraKey) ?? eraKey}</div>
-          <div className="quiz-session__progress-text">
-            {currentIndex + 1} / {total} 問
-          </div>
-        </div>
-      </div>
-
-      {/* 進捗バー */}
-      <div className="quiz-session__bar">
-        <div className="quiz-session__bar-fill" style={{ width: `${progressPct}%` }} />
-      </div>
-
-      {/* 問題カード */}
-      <QuestionCard
-        key={current.id}
-        question={displayQuestion}
-        onAnswer={handleAnswer}
-        onNext={handleNext}
-        isLast={currentIndex + 1 >= total}
-      />
-    </div>
+    <p className="sentence">
+      {parts.map((part, i) => (
+        <span key={i}>
+          {part}
+          {i < parts.length - 1 && (
+            <span className={`blank ${answer ? 'is-filled' : ''}`}>{answer ?? '？'}</span>
+          )}
+        </span>
+      ))}
+    </p>
   )
 }
 
-export default QuizSession
+// 全教科共通の出題画面。items は utils/quiz.js の toItems() で作る
+export default function QuizSession({ title, items, isFlagged, onToggleFlag, onAnswer, onFinish, onBack }) {
+  const [index, setIndex] = useState(0)
+  const [selected, setSelected] = useState(null)
+  const [showHint, setShowHint] = useState(false)
+  const [results, setResults] = useState([])
+
+  const q = items[index]
+  const answered = selected !== null
+  const isCorrect = selected === q.correctIndex
+  const isLast = index + 1 >= items.length
+  const { main, reading } = q.sentence ? splitSentence(q.sentence) : {}
+
+  function select(i) {
+    if (answered) return
+    const ok = i === q.correctIndex
+    setSelected(i)
+    setResults(r => [...r, { item: q, isCorrect: ok }])
+    onAnswer(q.id, ok)
+  }
+
+  function next() {
+    if (isLast) {
+      onFinish(results)
+      return
+    }
+    // 同じ本文の設問が続くときは、本文まで戻さない
+    if (!q.passage || items[index + 1].passage !== q.passage) window.scrollTo(0, 0)
+    setIndex(index + 1)
+    setSelected(null)
+    setShowHint(false)
+  }
+
+  return (
+    <MacWindow
+      title={title}
+      onBack={onBack}
+      center={`${index + 1} / ${items.length} 問`}
+      right={<FlagButton on={isFlagged(q.id)} onToggle={() => onToggleFlag(q.id)} />}
+      percent={((index + (answered ? 1 : 0)) / items.length) * 100}
+    >
+      <div className="quiz">
+        {q.passage && (
+          <section className="passage">
+            <p className="passage__text">{q.passage.passage}</p>
+            {q.passage.passageReading && (
+              <p className="passage__reading">【書き下し】{q.passage.passageReading}</p>
+            )}
+            <p className="passage__source">{q.passage.passageSource}</p>
+          </section>
+        )}
+
+        <p className="quiz__meta">
+          <span className="quiz__no">No.{questionNo(q.id)}</span>
+          {q.era && <span>{q.category}</span>}
+          {q.era && q.difficulty && <span aria-label={`難易度 ${q.difficulty}`}>{'★'.repeat(q.difficulty)}</span>}
+        </p>
+
+        {q.question && <p className="quiz__question">{q.question}</p>}
+        {q.sentence && (
+          <>
+            <BlankSentence text={main} answer={answered ? q.choices[q.correctIndex] : null} />
+            {answered && reading && <p className="quiz__reading">【書き下し】{reading}</p>}
+            {!answered && showHint && (
+              <p className="quiz__reading">{q.hint}{reading && <><br />【書き下し】{reading}</>}</p>
+            )}
+            {!answered && !showHint && (q.hint || reading) && (
+              <button className="btn-link" onClick={() => setShowHint(true)}>ヒントを見る</button>
+            )}
+          </>
+        )}
+
+        <Choices choices={q.choices} correctIndex={q.correctIndex} selected={selected} onSelect={select} />
+
+        {answered && (
+          <>
+            <div className={`feedback ${isCorrect ? 'is-correct' : 'is-wrong'}`} role="status">
+              <p className="feedback__label">{isCorrect ? '正解' : '不正解'}</p>
+              {!isCorrect && <p>正解：<strong>{q.choices[q.correctIndex]}</strong></p>}
+              {q.explanation && <p>{q.explanation}</p>}
+            </div>
+            <button className="btn-primary" onClick={next}>{isLast ? '結果を見る' : '次の問題へ'}</button>
+          </>
+        )}
+      </div>
+    </MacWindow>
+  )
+}

@@ -1,61 +1,45 @@
-import './SessionResult.css'
-import { getEraLabel } from '../utils/eras'
+import MacWindow from './MacWindow'
+import FlagButton from './FlagButton'
+import { questionNo } from '../utils/quiz'
 
-function SessionResult({ eraKey, results, onRetry, onBack, retryLabel, backLabel }) {
-  const total = results.length
-  const correctCount = results.filter(r => r.isCorrect).length
+export function resultMessage(correct, total) {
+  const pct = total ? correct / total : 0
+  if (pct === 1) return 'パーフェクト！'
+  if (pct >= 0.8) return 'すばらしい！'
+  if (pct >= 0.6) return 'よくできました'
+  if (pct >= 0.4) return 'もう少し！'
+  return '復習して再挑戦しよう'
+}
 
-  // eraKey が eras.js に存在しない場合（古文カテゴリ等）はそのまま表示
-  const displayLabel = getEraLabel(eraKey) ?? eraKey
-
-  function getMessage(correct, total) {
-    const pct = correct / total
-    if (pct === 1) return '🎉 パーフェクト！'
-    if (pct >= 0.8) return '👏 すばらしい！'
-    if (pct >= 0.6) return '😊 よくできました'
-    if (pct >= 0.4) return '📖 もう少し！'
-    return '💪 復習して再挑戦しよう'
-  }
-
+export function Score({ correct, total }) {
   return (
-    <div className="session-result">
-      <h2 className="session-result__title">セッション結果</h2>
-      <p className="session-result__era">{displayLabel}</p>
-
-      {/* スコア */}
-      <div className="result-score-card">
-        <div className="result-score-card__circle">
-          <span className="result-score-card__num">{correctCount}</span>
-          <span className="result-score-card__denom">/ {total}</span>
-        </div>
-        <p className="result-score-card__message">{getMessage(correctCount, total)}</p>
-      </div>
-
-      {/* 問題ごとの結果 */}
-      <div className="result-list">
-        {results.map((r, i) => (
-          <div key={i} className={`result-item ${r.isCorrect ? 'correct' : 'incorrect'}`}>
-            <div className="result-item__status">
-              {r.isCorrect ? '✓ 正解' : '✗ 不正解'}
-            </div>
-            <div className="result-item__question">
-              Q{i + 1}.{r.question.no ? ` [No.${r.question.no}]` : ''} {r.question.question ?? r.question.sentence}
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* ボタン */}
-      <div className="result-actions">
-        <button className="btn-primary" onClick={onRetry}>
-          {retryLabel ?? 'もう一度このセクションに挑戦'}
-        </button>
-        <button className="btn-secondary" onClick={onBack}>
-          {backLabel ?? 'セクション選択に戻る'}
-        </button>
-      </div>
+    <div className="score">
+      <p className="score__num">{correct}<span> / {total}</span></p>
+      <p>{resultMessage(correct, total)}</p>
     </div>
   )
 }
 
-export default SessionResult
+export default function SessionResult({ title, results, isFlagged, onToggleFlag, onRetry, retryLabel, onBack, backLabel }) {
+  return (
+    <MacWindow title={title} onBack={onBack} center="結果">
+      <div className="quiz">
+        <Score correct={results.filter(r => r.isCorrect).length} total={results.length} />
+        <ul className="rows">
+          {results.map(({ item, isCorrect }) => (
+            <li key={item.id} className="row">
+              <span className={`row__mark ${isCorrect ? 'is-correct' : 'is-wrong'}`}>{isCorrect ? '○' : '×'}</span>
+              <span className="row__text">
+                <small>No.{questionNo(item.id)}</small>
+                {item.question ?? item.sentence}
+              </span>
+              <FlagButton on={isFlagged(item.id)} onToggle={() => onToggleFlag(item.id)} />
+            </li>
+          ))}
+        </ul>
+        <button className="btn-primary" onClick={onRetry}>{retryLabel}</button>
+        <button className="btn-secondary" onClick={onBack}>{backLabel}</button>
+      </div>
+    </MacWindow>
+  )
+}

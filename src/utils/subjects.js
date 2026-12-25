@@ -31,8 +31,6 @@ export const KOBUN_CATEGORIES = [
   { key: 'kusho',  label: '空所補充',           defaultFormat: '空所補充' },
 ]
 
-// 古文の出題形式
-export const KOBUN_FORMATS = ['4択', '読解', '空所補充']
 
 // 現代文カテゴリ定義
 export const GENDAIBUN_CATEGORIES = [
@@ -58,5 +56,3 @@ export const KANBUN_CATEGORIES = [
   { key: 'dokkai',  label: '読解',               defaultFormat: '読解' },
 ]
 
-// 漢文の出題形式
-export const KANBUN_FORMATS = ['4択', '読解', '空所補充']

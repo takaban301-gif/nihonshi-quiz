@@ -1,15 +1,11 @@
 import { useState } from 'react'
 import { buildDisplay } from './eigoEngine'
+import MacWindow from '../components/MacWindow'
+import FlagButton from '../components/FlagButton'
+import Choices from '../components/Choices'
 import SenseMap, { MarkedSentence } from './SenseMap'
 
-function choiceClass(i, selected, correct) {
-  if (selected === null) return 'choice-btn'
-  if (i === correct) return selected === i ? 'choice-btn correct' : 'choice-btn reveal-correct'
-  if (i === selected) return 'choice-btn incorrect'
-  return 'choice-btn'
-}
-
-export default function EigoQuiz({ session, progress, onAnswer, onFinish, onBack }) {
+export default function EigoQuiz({ session, progress, flags, onToggleFlag, onAnswer, onFinish, onBack }) {
   const [index, setIndex] = useState(0)
   const [results, setResults] = useState([])
   const [selected, setSelected] = useState(null)
@@ -43,21 +39,14 @@ export default function EigoQuiz({ session, progress, onAnswer, onFinish, onBack
   const highlightIds = q.type === 'context' ? [q.senseId] : q.items.map(x => x.sense.id)
 
   return (
-    <div className="quiz-session eigo">
-      <div className="quiz-session__header">
-        <button className="quiz-session__back" onClick={onBack} aria-label="戻る">←</button>
-        <div className="quiz-session__info">
-          <div className="quiz-session__era">
-            {q.type === 'context' ? '文脈で語義選択' : '共通語補充'}
-          </div>
-          <div className="quiz-session__progress-text">{index + 1} / {total} 問</div>
-        </div>
-      </div>
-      <div className="quiz-session__bar">
-        <div className="quiz-session__bar-fill" style={{ width: `${Math.round((index / total) * 100)}%` }} />
-      </div>
-
-      <div className="question-card">
+    <MacWindow
+      title={q.type === 'context' ? '英語：文脈で語義選択' : '英語：共通語補充'}
+      onBack={onBack}
+      center={`${index + 1} / ${total} 問`}
+      right={<FlagButton on={!!flags[q.key]} onToggle={() => onToggleFlag(q.key)} />}
+      percent={((index + (answered ? 1 : 0)) / total) * 100}
+    >
+      <div className="quiz">
         {q.type === 'context' ? (
           <>
             <p className="eigo-instruction">下線部の意味として最も適切なものを選べ。</p>
@@ -77,39 +66,26 @@ export default function EigoQuiz({ session, progress, onAnswer, onFinish, onBack
           </>
         )}
 
-        <ul className="choices-list">
-          {q.choices.map((c, i) => (
-            <li key={i}>
-              <button
-                className={choiceClass(i, selected, q.correctIndex)}
-                onClick={() => choose(i)}
-                disabled={answered}
-                lang={q.type === 'common' ? 'en' : undefined}
-              >
-                {c}
-              </button>
-            </li>
-          ))}
-        </ul>
+        <Choices
+          choices={q.choices}
+          correctIndex={q.correctIndex}
+          selected={selected}
+          onSelect={choose}
+          lang={q.type === 'common' ? 'en' : undefined}
+        />
 
         {answered && (
           <>
-            <div className={`result-area ${isCorrect ? 'correct-result' : 'incorrect-result'}`}>
-              <p className="result-label">{isCorrect ? '✓ 正解！' : '✗ 不正解'}</p>
-              {q.type === 'context' && (
-                <p className="explanation">訳：{q.ex.ja}</p>
-              )}
-              {q.type === 'common' && !isCorrect && (
-                <p className="explanation">正解：<strong>{q.word.word}</strong></p>
-              )}
+            <div className={`feedback ${isCorrect ? 'is-correct' : 'is-wrong'}`} role="status">
+              <p className="feedback__label">{isCorrect ? '正解' : '不正解'}</p>
+              {!isCorrect && <p>正解：<strong>{q.choices[q.correctIndex]}</strong></p>}
+              {q.type === 'context' && <p>訳：{q.ex.ja}</p>}
             </div>
             <SenseMap word={q.word} progress={progress} highlightIds={highlightIds} />
-            <button className="next-btn" onClick={next}>
-              {isLast ? '結果を見る →' : '次の問題へ →'}
-            </button>
+            <button className="btn-primary" onClick={next}>{isLast ? '結果を見る' : '次の問題へ'}</button>
           </>
         )}
       </div>
-    </div>
+    </MacWindow>
   )
 }

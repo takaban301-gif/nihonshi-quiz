@@ -90,51 +90,8 @@ function buildSession({ review, unseen, mastered }, count, recentKey, idOf) {
   return session
 }
 
-// 10問セッション用の問題を選ぶ
-// 優先順位: review（上限あり）> unseen > mastered。recentKey を渡すと直近出題を後ろに回す
-export function pickSessionQuestions(questions, progressEra, count = 10, recentKey = null) {
-  const era = progressEra ?? {}
-  const review   = questions.filter(q => era[q.id]?.status === 'review')
-  const unseen   = questions.filter(q => !era[q.id] || era[q.id].status === 'unseen')
-  const mastered = questions.filter(q => era[q.id]?.status === 'mastered')
-  return buildSession({ review, unseen, mastered }, count, recentKey, q => q.id)
-}
-
-// 古文・現代文・漢文用セッション問題選択（4択・空所補充）
-// categoryProgress の構造は { [questionId]: { correct, wrong } }
-// 優先順位: review（wrongあり・上限あり）> unseen（未回答）> mastered（correctのみ）
-export function pickKobunSessionQuestions(questions, categoryProgress, count = 10, recentKey = null) {
-  const prog = categoryProgress ?? {}
-  const review   = questions.filter(q => prog[q.id] && (prog[q.id].wrong ?? 0) > 0)
-  const unseen   = questions.filter(q => !prog[q.id])
-  const mastered = questions.filter(q => prog[q.id] && (prog[q.id].wrong ?? 0) === 0 && (prog[q.id].correct ?? 0) > 0)
-  return buildSession({ review, unseen, mastered }, count, recentKey, q => q.id)
-}
-
-// 読解用セッション選択（パッセージ単位）
-// subId（例: dokkai_001_1）を集計してパッセージ単位の優先度を決定
-export function pickKobunDokkaiPassages(passages, categoryProgress, count = 5, recentKey = null) {
-  const prog = categoryProgress ?? {}
-
-  // パッセージ単位でwrong/correct集計
-  const withStats = passages.map(p => {
-    const totalWrong   = p.questions.reduce((s, sub) => s + (prog[sub.subId]?.wrong ?? 0), 0)
-    const totalCorrect = p.questions.reduce((s, sub) => s + (prog[sub.subId]?.correct ?? 0), 0)
-    const anyAnswered  = p.questions.some(sub => prog[sub.subId])
-    return { ...p, _wrong: totalWrong, _correct: totalCorrect, _answered: anyAnswered }
-  })
-
-  const review   = withStats.filter(p => p._wrong > 0)
-  const unseen   = withStats.filter(p => !p._answered)
-  const mastered = withStats.filter(p => p._answered && p._wrong === 0)
-
-  // パッセージの識別子（id が無ければ最初の subId で代用）
-  const idOf = p => p.id ?? p.passageId ?? p.questions?.[0]?.subId ?? JSON.stringify(p.questions?.map(s => s.subId))
-  return buildSession({ review, unseen, mastered }, count, recentKey, idOf)
-}
-
 // ============================================================
-//  漢文用：間違えた問題は通常セッションに出さず、「間違い直し」メニューで扱う
+//  間違えた問題は通常セッションに出さず、「間違い直し」メニューで扱う
 // ============================================================
 // 通常セッション（4択・空所補充）: 間違い直しリストの問題は出さない。未出題 → 正解済み の順で選ぶ
 export function pickFreshQuestions(questions, categoryProgress, isWrong, count = 10, recentKey = null) {
@@ -145,11 +102,10 @@ export function pickFreshQuestions(questions, categoryProgress, isWrong, count =
   return buildSession({ review: [], unseen, mastered }, count, recentKey, q => q.id)
 }
 
-// 間違い直しセッション（4択・空所補充）: 間違いリストの問題だけを出す
-export function pickWrongQuestions(questions, categoryProgress, isWrong, count = 10, recentKey = null) {
-  const prog = categoryProgress ?? {}
-  const wrong = questions.filter(q => isWrong(prog[q.id]))
-  return buildSession({ review: wrong, unseen: [], mastered: [] }, count, recentKey, q => q.id)
+// 見直しセッション（4択・空所補充）: match(id) が真の問題だけを出す（間違い直し・チェックした問題で共用）
+export function pickMatching(questions, match, count = 10, recentKey = null) {
+  const hit = questions.filter(q => match(q.id))
+  return buildSession({ review: hit, unseen: [], mastered: [] }, count, recentKey, q => q.id)
 }
 
 // 通常セッション（読解）: 間違いのある設問を含むパッセージは出さない
@@ -162,35 +118,34 @@ export function pickFreshDokkaiPassages(passages, categoryProgress, isWrong, cou
   return buildSession({ review: [], unseen, mastered }, count, recentKey, idOf)
 }
 
-// 間違い直しセッション（読解）: 間違えた設問だけを残したパッセージを返す
-export function pickWrongDokkaiPassages(passages, categoryProgress, isWrong, count = 5, recentKey = null) {
-  const prog = categoryProgress ?? {}
-  const withWrong = passages
-    .map(p => ({ ...p, questions: p.questions.filter(sub => isWrong(prog[sub.subId])) }))
+// 見直しセッション（読解）: match(subId) が真の設問だけを残したパッセージを返す
+export function pickMatchingPassages(passages, match, count = 5, recentKey = null) {
+  const hit = passages
+    .map(p => ({ ...p, questions: p.questions.filter(sub => match(sub.subId)) }))
     .filter(p => p.questions.length > 0)
-  const idOf = p => p.id ?? p.questions?.[0]?.subId
-  return buildSession({ review: withWrong, unseen: [], mastered: [] }, count, recentKey, idOf)
+  return buildSession({ review: hit, unseen: [], mastered: [] }, count, recentKey, p => p.id)
 }
 
-// 古文・現代文・漢文の問題を日本史と同じ形式に正規化（answer → answerIndex, era/category/difficulty を補完）
-export function normalizeKobunQuestion(q, categoryLabel, eraLabel = '古文') {
-  return {
-    ...q,
-    answerIndex: q.answer,          // answer → answerIndex に統一
-    era: eraLabel,
-    category: q.category ?? categoryLabel,
-    difficulty: q.difficulty ?? 3,
-  }
+// 問題ID（例: tango_003 / kanbun_dokkai_001_2）→ 通し番号（"3" / "1-2"）
+export function questionNo(id) {
+  return (String(id ?? '').match(/\d+/g) ?? []).map(n => String(parseInt(n, 10))).join('-')
 }
 
-// 選択肢をランダム順にして出題用オブジェクトを返す
-export function buildQuestionForDisplay(question) {
-  const indexed = question.choices.map((text, i) => ({ text, originalIndex: i }))
-  const shuffled = shuffle(indexed)
-  const correctShuffledIndex = shuffled.findIndex(c => c.originalIndex === question.answerIndex)
-  return {
-    ...question,
-    displayChoices: shuffled.map(c => c.text),
-    correctDisplayIndex: correctShuffledIndex,
-  }
+// 出題データを、画面（QuizSession）が扱う1問ずつの形にそろえる
+//   4択・空所補充: 1問 → 1件 ／ 読解: 設問ごとに1件（本文 passage を共有）
+export function toItems(session, format) {
+  const flat = format === '読解'
+    ? session.flatMap(p => p.questions.map((sub, i) => ({
+        ...sub,
+        id: sub.subId,
+        passage: p,
+        // 解説は大問単位なので、最後の設問でだけ見せる
+        explanation: i === p.questions.length - 1 ? p.explanation : '',
+      })))
+    : session
+  return flat.map(q => {
+    const correct = q.answerIndex ?? q.answer
+    const order = shuffle(q.choices.map((_, i) => i))
+    return { ...q, choices: order.map(i => q.choices[i]), correctIndex: order.indexOf(correct) }
+  })
 }

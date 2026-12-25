@@ -106,7 +106,10 @@ function takeUniqueWords(sorted, n, used = new Set()) {
   return out
 }
 
-export function pickSession(mode, level, progress) {
+export function pickSession(mode, level, progress, flags = {}) {
+  if (mode === 'flag') {
+    return takeUniqueWords(prioritize(flaggedPool(flags), progress), SESSION_SIZE)
+  }
   if (mode === 'context') {
     return takeUniqueWords(prioritize(contextPool(level), progress), SESSION_SIZE)
   }
@@ -126,6 +129,13 @@ export function pickSession(mode, level, progress) {
   }
   return []
 }
+
+// チェックした問題。flags は { [item.key]: true }（レベルに関係なく全部から探す）
+function flaggedPool(flags) {
+  return [...contextPool('all'), ...commonPool('all')].filter(item => flags[item.key])
+}
+
+export const countFlagged = flags => flaggedPool(flags).length
 
 export function countWeak(level, progress) {
   return [...contextPool(level), ...commonPool(level)]

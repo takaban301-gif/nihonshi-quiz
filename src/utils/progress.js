@@ -17,43 +17,25 @@ export function saveProgress(progress) {
 }
 
 // 1問の記録を更新
-// status: 'unseen' | 'mastered' | 'review'
+// status: 'mastered'（直近が正解） | 'review'（直近が不正解 = 「間違い直し」の対象）
 export function updateQuestionRecord(progress, eraKey, questionId, isCorrect) {
   const era = progress[eraKey] ?? {}
-  const record = era[questionId] ?? { status: 'unseen', correctStreak: 0, wrongCount: 0 }
-
-  let { correctStreak, wrongCount } = record
-
-  if (isCorrect) {
-    correctStreak += 1
-    wrongCount = record.wrongCount // 正解しても wrongCount はリセットしない
-  } else {
-    correctStreak = 0
-    wrongCount += 1
-  }
-
-  // 習得条件:
-  //   一度も間違えていない → 1回正解でOK
-  //   過去に間違えたことがある → 2回連続正解が必要
-  const hadWrong = wrongCount > 0 && !isCorrect
-    ? true
-    : (record.wrongCount > 0)
-
-  let status
-  if (hadWrong) {
-    status = correctStreak >= 2 ? 'mastered' : 'review'
-  } else {
-    status = correctStreak >= 1 ? 'mastered' : 'unseen'
-  }
-
+  const prev = era[questionId] ?? { correctStreak: 0, wrongCount: 0 }
   return {
     ...progress,
     [eraKey]: {
       ...era,
-      [questionId]: { status, correctStreak, wrongCount },
+      [questionId]: {
+        status: isCorrect ? 'mastered' : 'review',
+        correctStreak: isCorrect ? prev.correctStreak + 1 : 0,
+        wrongCount: prev.wrongCount + (isCorrect ? 0 : 1),
+      },
     },
   }
 }
+
+// 「間違い直し」の対象か
+export const isReview = rec => rec?.status === 'review'
 
 // 時代の統計を計算
 export function calcEraStats(progress, eraKey, questions) {

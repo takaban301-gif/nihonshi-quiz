@@ -4,8 +4,9 @@
 // ============================================================
 import { useState } from 'react'
 import './eigo.css'
+import MacWindow from '../components/MacWindow'
 import { WORDS, WORD_MAP, LEVELS } from './eigoData'
-import { pickSession, countWeak, contextPool, commonPool } from './eigoEngine'
+import { pickSession, countWeak, countFlagged, contextPool, commonPool } from './eigoEngine'
 import { loadEigoProgress, saveEigoProgress, recordAnswer } from './eigoProgress'
 import EigoQuiz from './EigoQuiz'
 import EigoResult from './EigoResult'
@@ -28,7 +29,7 @@ function loadLevel() {
   }
 }
 
-export default function EigoApp({ onBack }) {
+export default function EigoApp({ flags, onToggleFlag, onBack }) {
   const [screen, setScreen] = useState('home')
   const [level, setLevel] = useState(loadLevel)
   const [mode, setMode] = useState(null)
@@ -48,8 +49,11 @@ export default function EigoApp({ onBack }) {
   }
 
   function start(m) {
-    const s = pickSession(m, level, progress)
-    if (s.length === 0) return
+    const s = pickSession(m, level, progress, flags)
+    if (s.length === 0) {
+      goTo('home')
+      return
+    }
     setMode(m)
     setSession(s)
     setResults([])
@@ -76,6 +80,8 @@ export default function EigoApp({ onBack }) {
         key={session.map(s => s.key).join()}
         session={session}
         progress={progress}
+        flags={flags}
+        onToggleFlag={onToggleFlag}
         onAnswer={handleAnswer}
         onFinish={handleFinish}
         onBack={() => goTo('home')}
@@ -87,6 +93,8 @@ export default function EigoApp({ onBack }) {
     return (
       <EigoResult
         results={results}
+        flags={flags}
+        onToggleFlag={onToggleFlag}
         onRetry={() => start(mode)}
         onBack={() => goTo('home')}
         onShowWord={id => { setDetailWordId(id); goTo('word-detail') }}
@@ -108,67 +116,62 @@ export default function EigoApp({ onBack }) {
   if (screen === 'word-detail') {
     const word = WORD_MAP[detailWordId]
     return (
-      <div className="eigo eigo-page">
-        <div className="screen-header">
-          <button className="back-btn" onClick={() => goTo('words')}>← 一覧</button>
-          <h2 className="screen-title">{word.word}</h2>
+      <MacWindow title={word.word} onBack={() => goTo('words')} backLabel="一覧">
+        <div className="pane">
+          <SenseMap word={word} progress={progress} showExamples />
         </div>
-        <SenseMap word={word} progress={progress} showExamples />
-      </div>
+      </MacWindow>
     )
   }
 
+  const flagCount = countFlagged(flags)
+
   // home
   return (
-    <div className="eigo eigo-page">
-      <div className="screen-header">
-        <button className="back-btn" onClick={onBack}>← 戻る</button>
-        <h2 className="screen-title">🔤 英語・多義語</h2>
-      </div>
-
-      <p className="section-label">レベル（{wordCount}語）</p>
-      <div className="eigo-level-row">
-        {LEVELS.map(l => (
-          <button
-            key={l.key}
-            className={`eigo-chip ${level === l.key ? 'active' : ''}`}
-            onClick={() => changeLevel(l.key)}
-          >
-            {l.label}
+    <MacWindow
+      title="英語・多義語"
+      onBack={onBack}
+      right={<button className="mac-tools__btn" onClick={() => goTo('words')}>単語一覧</button>}
+    >
+      <div className="pane">
+        <div className="review-btns">
+          <button onClick={() => start('weak')} disabled={weakCount === 0}>
+            間違い直し<b>{weakCount} 問</b>
           </button>
-        ))}
-      </div>
+          <button onClick={() => start('flag')} disabled={flagCount === 0}>
+            <span><i aria-hidden="true">★</i> チェックした問題</span><b>{flagCount} 問</b>
+          </button>
+        </div>
 
-      <p className="section-label">出題形式を選んで10問に挑戦</p>
-      <div className="eigo-mode-list">
-        {MODES.map(m => {
-          const n = m.key === 'common' ? commonPool(level).length
-            : m.key === 'context' ? contextPool(level).length
-            : contextPool(level).length + commonPool(level).length
-          return (
-            <button key={m.key} className="eigo-mode-card" onClick={() => start(m.key)} disabled={n === 0}>
-              <span className="eigo-mode-card__label">{m.label}</span>
-              <span className="eigo-mode-card__desc">{m.desc}</span>
-              <span className="eigo-mode-card__count">{n}問</span>
+        <div className="mac-segment" role="group" aria-label="レベル">
+          {LEVELS.map(l => (
+            <button
+              key={l.key}
+              className="mac-segment__btn"
+              aria-pressed={level === l.key}
+              onClick={() => changeLevel(l.key)}
+            >
+              {l.label}
             </button>
-          )
-        })}
-        <button
-          className="eigo-mode-card eigo-mode-card--weak"
-          onClick={() => start('weak')}
-          disabled={weakCount === 0}
-        >
-          <span className="eigo-mode-card__label">苦手な語義を復習</span>
-          <span className="eigo-mode-card__desc">
-            {weakCount === 0 ? '直近で間違えた語義はありません' : '直近で間違えた語義だけを出題'}
-          </span>
-          <span className="eigo-mode-card__count">{weakCount}件</span>
-        </button>
-      </div>
+          ))}
+        </div>
+        <p className="lead">{wordCount}語から10問を出します</p>
 
-      <button className="btn-secondary eigo-wide" onClick={() => goTo('words')}>
-        📖 単語一覧・語義マップ
-      </button>
-    </div>
+        <div className="cards">
+          {MODES.map(m => {
+            const n = m.key === 'common' ? commonPool(level).length
+              : m.key === 'context' ? contextPool(level).length
+              : contextPool(level).length + commonPool(level).length
+            return (
+              <button key={m.key} className="card" onClick={() => start(m.key)} disabled={n === 0}>
+                <span className="card__label">{m.label}</span>
+                <span className="card__count">{m.desc}</span>
+                <span className="card__count">{n} 問</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    </MacWindow>
   )
 }
